@@ -1,7 +1,10 @@
 package config
 
 import (
+	"context"
+	"crypto"
 	"crypto/rsa"
+	"io"
 	"os"
 	"testing"
 
@@ -134,6 +137,46 @@ func TestLoadKSMRoot(t *testing.T) {
 	if err == nil {
 		t.Fatal("ksm specs are not supported yet")
 	}
+}
+
+func TestLoadKMSRoot(t *testing.T) {
+	oldNewKMSSigner := newKMSSigner
+	var gotKeyID string
+	defer func() {
+		newKMSSigner = oldNewKMSSigner
+	}()
+
+	newKMSSigner = func(ctx context.Context, keyID string) (crypto.Signer, error) {
+		gotKeyID = keyID
+		return &stubKMSSigner{}, nil
+	}
+
+	root, err := LoadRoot(map[string]string{
+		"private":     "kms://test-signer",
+		"certificate": "testdata/server.crt",
+		"config":      "testdata/config.json",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, ok := root.PrivateKey.(*stubKMSSigner); !ok {
+		t.Fatalf("expected KMS signer, got %T", root.PrivateKey)
+	}
+
+	if gotKeyID != "alias/test-signer" {
+		t.Fatalf("expected alias key ID, got %q", gotKeyID)
+	}
+}
+
+type stubKMSSigner struct{}
+
+func (s *stubKMSSigner) Public() crypto.PublicKey {
+	return &rsa.PublicKey{}
+}
+
+func (s *stubKMSSigner) Sign(rand io.Reader, digest []byte, opts crypto.SignerOpts) ([]byte, error) {
+	return nil, nil
 }
 
 func TestLoadBadRootConfs(t *testing.T) {

@@ -3,6 +3,7 @@ package config
 
 import (
 	"bufio"
+	"context"
 	"crypto"
 	"crypto/x509"
 	"errors"
@@ -19,6 +20,7 @@ import (
 	"github.com/cloudflare/cfssl/helpers"
 	"github.com/cloudflare/cfssl/helpers/derhelpers"
 	"github.com/cloudflare/cfssl/log"
+	cfsslkms "github.com/cloudflare/cfssl/multiroot/kms"
 	"github.com/cloudflare/cfssl/whitelist"
 
 	"github.com/cloudflare/redoctober/client"
@@ -36,7 +38,8 @@ var (
 	commentLine      = regexp.MustCompile("^#.*$")
 	blankLine        = regexp.MustCompile("^\\s*$")
 
-	defaultSection = "default"
+	defaultSection                                                      = "default"
+	newKMSSigner   func(context.Context, string) (crypto.Signer, error) = cfsslkms.New
 )
 
 // ParseToRawMap takes the filename as a string and returns a RawMap.
@@ -255,6 +258,8 @@ func parsePrivateKeySpec(spec string, cfg map[string]string) (crypto.Signer, err
 		log.Debug("loaded private key")
 
 		return priv, nil
+	case "kms":
+		return newKMSSigner(context.Background(), "alias/"+specURL.Host)
 	default:
 		return nil, ErrUnsupportedScheme
 	}

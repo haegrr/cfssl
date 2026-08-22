@@ -1,9 +1,7 @@
 package main
 
 import (
-	"crypto/ecdsa"
-	"crypto/ed25519"
-	"crypto/rsa"
+	"crypto/x509"
 	"errors"
 	"flag"
 	"net"
@@ -24,22 +22,21 @@ import (
 )
 
 func parseSigner(root *config.Root) (signer.Signer, error) {
-	privateKey := root.PrivateKey
-	switch priv := privateKey.(type) {
-	case *rsa.PrivateKey, *ecdsa.PrivateKey, ed25519.PrivateKey:
-		s, err := local.NewSigner(priv, root.Certificate, signer.DefaultSigAlgo(priv), nil)
-		if err != nil {
-			return nil, err
-		}
-		s.SetPolicy(root.Config)
-		if root.DB != nil {
-			dbAccessor := sql.NewAccessor(root.DB)
-			s.SetDBAccessor(dbAccessor)
-		}
-		return s, nil
-	default:
+	sigAlgo := signer.DefaultSigAlgo(root.PrivateKey)
+	if sigAlgo == x509.UnknownSignatureAlgorithm {
 		return nil, errors.New("unsupported private key type")
 	}
+
+	s, err := local.NewSigner(root.PrivateKey, root.Certificate, sigAlgo, nil)
+	if err != nil {
+		return nil, err
+	}
+	s.SetPolicy(root.Config)
+	if root.DB != nil {
+		dbAccessor := sql.NewAccessor(root.DB)
+		s.SetDBAccessor(dbAccessor)
+	}
+	return s, nil
 }
 
 var (
